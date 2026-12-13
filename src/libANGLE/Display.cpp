@@ -1348,6 +1348,13 @@ ScopedContextRef ThreadSafeDisplay::getContextRef(gl::ContextID contextID) const
     return mState.contextMap.getContextRef(const_cast<ThreadSafeDisplay *>(this), contextID);
 }
 
+std::vector<ScopedContextRef> ThreadSafeDisplay::getContextRefs() const
+{
+    // Looking up contexts does not modify the display, but the returned ScopedContextRefs release
+    // the contexts through ThreadSafeDisplay::releaseContextRef(), which may.
+    return mState.contextMap.getContextRefs(const_cast<ThreadSafeDisplay *>(this));
+}
+
 Error ThreadSafeDisplay::releaseContextRef(gl::Context *context)
 {
     if (!mState.contextMap.releaseRef(context))
@@ -1552,9 +1559,7 @@ void Display::onSubjectStateChange(angle::SubjectIndex index, angle::SubjectMess
 {
     ASSERT(index == kGPUSwitchedSubjectIndex);
     ASSERT(message == angle::SubjectMessage::SubjectChanged);
-    mDisplayMutex.assertLocked();
     mVendorString.set(DisplayDynamicStringKey{}, generateVendorString());
-    mState.contextMap.onGPUSwitch();
 }
 
 void Display::setupDisplayPlatform(rx::DisplayImpl *impl)
@@ -2945,7 +2950,7 @@ EGLAttrib ThreadSafeDisplay::queryAttrib(const EGLint attribute) const
             break;
 
         case EGL_FEATURE_COUNT_ANGLE:
-            value = mFeatures->size();
+            value = getFeatureCount();
             break;
 
         default:
@@ -2954,19 +2959,19 @@ EGLAttrib ThreadSafeDisplay::queryAttrib(const EGLint attribute) const
     return value;
 }
 
-Error Display::handleGPUSwitch()
+Error ThreadSafeDisplay::handleGPUSwitch()
 {
-    return mImplementation->handleGPUSwitch();
+    return mThreadSafeImpl->handleGPUSwitch(this);
 }
 
-Error Display::forceGPUSwitch(EGLint gpuIDHigh, EGLint gpuIDLow)
+Error ThreadSafeDisplay::forceGPUSwitch(EGLint gpuIDHigh, EGLint gpuIDLow)
 {
-    return mImplementation->forceGPUSwitch(gpuIDHigh, gpuIDLow);
+    return mThreadSafeImpl->forceGPUSwitch(this, gpuIDHigh, gpuIDLow);
 }
 
-Error Display::waitUntilWorkScheduled()
+Error ThreadSafeDisplay::waitUntilWorkScheduled()
 {
-    ANGLE_TRY(mImplementation->waitUntilWorkScheduled());
+    ANGLE_TRY(mThreadSafeImpl->waitUntilWorkScheduled(this));
     return NoError();
 }
 
